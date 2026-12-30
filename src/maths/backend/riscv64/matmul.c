@@ -179,23 +179,23 @@ ORT_MATH_BACKEND_MATMUL_OP_DECL(riscv64, int32_t) {
     const int32_t *vb = (const int32_t *)b;
     int32_t *res = (int32_t *)result;
     for (size_t j = 0; j < b_cols; j++) {
-        vint32m1_t ma, mb, mr;
-        int32_t sum = 0;
+        vint32m1_t ma, mb;
+        int64_t sum = 0;
         const size_t mw = __riscv_vsetvlmax_e32m1();
         size_t mc = ort_math_backend_optimal_count(a_cols, mw);
         size_t k = 0;
         if (mc > 0) {
+            vint64m1_t zero = __riscv_vmv_v_x_i64m1(0, 1);
             for (; k < mc; k += mw) {
                 ma = __riscv_vle32_v_i32m1(&va[k], mw);
                 mb = __riscv_vlse32_v_i32m1(&vb[k * b_cols + j], b_cols * sizeof(int32_t), mw);
-                mr = __riscv_vmul_vv_i32m1(ma, mb, mw);
-
-                sum += ORT_MATH_BACKEND_UTIL(riscv64, hsum, int32xN, int32_t)(mr, mw);
+                vint64m2_t prod = __riscv_vwmul_vv_i64m2(ma, mb, mw);
+                sum += __riscv_vmv_x_s_i64m1_i64(__riscv_vredsum_vs_i64m2_i64m1(prod, zero, mw));
             }
         }
         if (mc < a_cols) {
             for (; k < a_cols; k++) {
-                sum += va[k] * vb[k * b_cols + j];
+                sum += (int64_t)va[k] * (int64_t)vb[k * b_cols + j];
             }
         }
         res[j] = ORT_MATH_CLAMP(sum, INT32, int32_t);
@@ -207,23 +207,23 @@ ORT_MATH_BACKEND_MATMUL_OP_DECL(riscv64, uint32_t) {
     const uint32_t *vb = (const uint32_t *)b;
     uint32_t *res = (uint32_t *)result;
     for (size_t j = 0; j < b_cols; j++) {
-        vuint32m1_t ma, mb, mr;
-        uint32_t sum = 0;
+        vuint32m1_t ma, mb;
+        uint64_t sum = 0;
         const size_t mw = __riscv_vsetvlmax_e32m1();
         size_t mc = ort_math_backend_optimal_count(a_cols, mw);
         size_t k = 0;
         if (mc > 0) {
+            vuint64m1_t zero = __riscv_vmv_v_x_u64m1(0, 1);
             for (; k < mc; k += mw) {
                 ma = __riscv_vle32_v_u32m1(&va[k], mw);
                 mb = __riscv_vlse32_v_u32m1(&vb[k * b_cols + j], b_cols * sizeof(uint32_t), mw);
-                mr = __riscv_vmul_vv_u32m1(ma, mb, mw);
-
-                sum += ORT_MATH_BACKEND_UTIL(riscv64, hsum, uint32xN, uint32_t)(mr, mw);
+                vuint64m2_t prod = __riscv_vwmulu_vv_u64m2(ma, mb, mw);
+                sum += __riscv_vmv_x_s_u64m1_u64(__riscv_vredsum_vs_u64m2_u64m1(prod, zero, mw));
             }
         }
         if (mc < a_cols) {
             for (; k < a_cols; k++) {
-                sum += va[k] * vb[k * b_cols + j];
+                sum += (uint64_t)va[k] * (uint64_t)vb[k * b_cols + j];
             }
         }
         res[j] = ORT_MATH_CLAMP_MAX(sum, UINT32, uint32_t);
